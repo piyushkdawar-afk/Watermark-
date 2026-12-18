@@ -9,7 +9,7 @@ interface ExportModalProps {
   defaultFilename: string;
   croppedWidth: number;
   croppedHeight: number;
-  onConfirmExport: (options: ExportOptions) => Promise<void>;
+  onConfirmExport: (options: ExportOptions) => Promise<boolean>;
   isExporting: boolean;
 }
 
@@ -24,14 +24,15 @@ export function ExportModal({
 }: ExportModalProps) {
   const [format, setFormat] = useState<'image/jpeg' | 'image/png'>('image/jpeg');
   const [quality, setQuality] = useState(95);
-  const [scaleId, setScaleId] = useState<ExportScaleId>('2x');
+  const [scaleId, setScaleId] = useState<ExportScaleId>('native');
   const [filename, setFilename] = useState(defaultFilename);
-  const [exportSaved, setExportSaved] = useState(false);
+  const [exportResult, setExportResult] = useState<'idle' | 'success' | 'error'>('idle');
 
   useEffect(() => {
     if (!isOpen) return;
     setFilename(defaultFilename);
-    setExportSaved(false);
+    setScaleId('native');
+    setExportResult('idle');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -46,13 +47,14 @@ export function ExportModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onConfirmExport({
+    setExportResult('idle');
+    const success = await onConfirmExport({
       format,
       quality: quality / 100,
       filename,
       scaleId,
     });
-    setExportSaved(true);
+    setExportResult(success ? 'success' : 'error');
   };
 
   return (
@@ -89,7 +91,7 @@ export function ExportModal({
               value={filename}
               onChange={(e) => {
                 setFilename(e.target.value);
-                setExportSaved(false);
+                setExportResult('idle');
               }}
               required
               className="w-full px-3.5 py-2.5 rounded-lg bg-[#0B0B0C] border border-white/[0.12] text-sm text-[#F2F1EE] font-mono focus:outline-none focus:border-[#E5A93C]"
@@ -105,7 +107,7 @@ export function ExportModal({
                 aria-pressed={format === 'image/jpeg'}
                 onClick={() => {
                   setFormat('image/jpeg');
-                  setExportSaved(false);
+                  setExportResult('idle');
                 }}
                 className={`py-2.5 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                   format === 'image/jpeg'
@@ -120,7 +122,7 @@ export function ExportModal({
                 aria-pressed={format === 'image/png'}
                 onClick={() => {
                   setFormat('image/png');
-                  setExportSaved(false);
+                  setExportResult('idle');
                 }}
                 className={`py-2.5 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                   format === 'image/png'
@@ -150,7 +152,7 @@ export function ExportModal({
                   aria-pressed={scaleId === opt.id}
                   onClick={() => {
                     setScaleId(opt.id);
-                    setExportSaved(false);
+                    setExportResult('idle');
                   }}
                   className={`py-2 px-2.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                     scaleId === opt.id
@@ -182,7 +184,7 @@ export function ExportModal({
                 value={quality}
                 onChange={(e) => {
                   setQuality(Number(e.target.value));
-                  setExportSaved(false);
+                  setExportResult('idle');
                 }}
                 className="darkroom-slider"
               />
@@ -201,13 +203,19 @@ export function ExportModal({
             </div>
           </dl>
 
-          {exportSaved && (
+          {exportResult === 'success' && (
             <p
               role="status"
               className="text-xs text-[#7DD3A0] flex items-center gap-1.5 font-medium"
             >
               <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Clean watermark-free image saved to your downloads.</span>
+              <span>Image download started.</span>
+            </p>
+          )}
+
+          {exportResult === 'error' && (
+            <p role="alert" className="text-xs text-red-300">
+              Could not export this photo. Try a smaller resolution or another format.
             </p>
           )}
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { AlertCircle, Check } from 'lucide-react';
 import {
   ORIGINAL_PHOTO_SRC,
   PHOTO_MASTERS,
@@ -44,7 +44,7 @@ export default function App() {
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [downloadingMasterId, setDownloadingMasterId] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<{ message: string; isError: boolean } | null>(null);
 
   // Google Maps Platform quota defense state (Case A)
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState<boolean>(false);
@@ -57,6 +57,8 @@ export default function App() {
   const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
   const [customPhotoName, setCustomPhotoName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoRequestRef = useRef(0);
+  const closeExportModal = useCallback(() => setIsExportOpen(false), []);
 
   const activeMaster: PhotoMaster =
     PHOTO_MASTERS.find((m) => m.id === activeMasterId) ?? PHOTO_MASTERS[0];
@@ -64,11 +66,12 @@ export default function App() {
   const editedSrc = customPhotoUrl ?? activeMaster.src;
   const originalSrc = customPhotoUrl ?? ORIGINAL_PHOTO_SRC;
 
-  const showTransientNotice = useCallback((message: string) => {
-    setStatusNotice(message);
+  const showTransientNotice = useCallback((message: string, isError = false) => {
+    const notice = { message, isError };
+    setStatusNotice(notice);
     window.setTimeout(() => {
-      setStatusNotice((prev) => (prev === message ? null : prev));
-    }, 3200);
+      setStatusNotice((prev) => (prev === notice ? null : prev));
+    }, isError ? 5500 : 3200);
   }, []);
 
   // Listen to global Google Maps quota-exceeded event (Tier 1 & Tier 2)
@@ -147,7 +150,11 @@ export default function App() {
       setIsExporting(true);
       try {
         await exportCleanImage(editedSrc, adjustments, options);
-        showTransientNotice('Saved watermark-free photo to downloads.');
+        showTransientNotice('Image download started.');
+        return true;
+      } catch {
+        showTransientNotice('Export failed. Try a smaller resolution.', true);
+        return false;
       } finally {
         setIsExporting(false);
       }
@@ -160,7 +167,7 @@ export default function App() {
       format: 'image/jpeg',
       quality: 0.95,
       filename: defaultExportFilename,
-      scaleId: '2x',
+      scaleId: 'native',
     });
   }, [handleExportWithOptions, defaultExportFilename]);
 
@@ -172,9 +179,11 @@ export default function App() {
           format: 'image/jpeg',
           quality: 0.96,
           filename: `waterfall-${master.id}`,
-          scaleId: '2x',
+          scaleId: 'native',
         });
-        showTransientNotice(`Downloaded ${master.name} without watermark.`);
+        showTransientNotice(`Download started for ${master.name}.`);
+      } catch {
+        showTransientNotice(`Could not export ${master.name}. Please try again.`, true);
       } finally {
         setDownloadingMasterId(null);
       }
@@ -185,6 +194,9 @@ export default function App() {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const requestId = ++photoRequestRef.current;
+    setPinnedLocation(null);
+    setExifStatusMessage('Checking this photo for GPS coordinates…');
     if (customPhotoUrl) {
       URL.revokeObjectURL(customPhotoUrl);
     }
@@ -197,6 +209,7 @@ export default function App() {
 
     try {
       const buffer = await file.arrayBuffer();
+      if (requestId !== photoRequestRef.current) return;
       const gps = extractExifGpsFromJpeg(buffer);
       if (gps) {
         setPinnedLocation({
@@ -214,11 +227,14 @@ export default function App() {
         );
       }
     } catch {
+      if (requestId !== photoRequestRef.current) return;
       setExifStatusMessage('Search or click on the map to pin this photo location.');
     }
   };
 
   const handleRestoreWaterfall = () => {
+    ++photoRequestRef.current;
+    setPinnedLocation(null);
     if (customPhotoUrl) {
       URL.revokeObjectURL(customPhotoUrl);
     }
@@ -363,11 +379,7 @@ export default function App() {
           masters={PHOTO_MASTERS}
           activeMasterId={activeMasterId}
           onSelectMaster={(id) => {
-            if (customPhotoUrl) {
-              URL.revokeObjectURL(customPhotoUrl);
-              setCustomPhotoUrl(null);
-              setCustomPhotoName(null);
-            }
+            if (customPhotoUrl) handleRestoreWaterfall();
             setActiveMasterId(id);
             setAdjustments(DEFAULT_ADJUSTMENTS);
           }}
@@ -428,12 +440,15 @@ export default function App() {
       {/* Quiet Download Confirmation Toast */}
       {statusNotice && (
         <div
-          role="status"
-          aria-live="polite"
+          role={statusNotice.isError ? 'alert' : 'status'}
           className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-lg bg-[#1A1A1E] border border-white/[0.12] text-xs font-medium text-[#F2F1EE] shadow-xl flex items-center gap-2"
         >
-          <Check className="w-4 h-4 text-[#7DD3A0] shrink-0" aria-hidden="true" />
-          <span>{statusNotice}</span>
+          {statusNotice.isError ? (
+            <AlertCircle className="w-4 h-4 text-red-300 shrink-0" aria-hidden="true" />
+          ) : (
+            <Check className="w-4 h-4 text-[#7DD3A0] shrink-0" aria-hidden="true" />
+          )}
+          <span>{statusNotice.message}</span>
         </div>
       )}
 
@@ -455,7 +470,7 @@ export default function App() {
       {/* Watermark-Free Export Dialog */}
       <ExportModal
         isOpen={isExportOpen}
-        onClose={() => setIsExportOpen(false)}
+        onClose={closeExportModal}
         defaultFilename={defaultExportFilename}
         croppedWidth={croppedDims.sw}
         croppedHeight={croppedDims.sh}
