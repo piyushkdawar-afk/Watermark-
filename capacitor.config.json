@@ -1,0 +1,8 @@
+{
+  "appId": "com.atelierdarkroom.app",
+  "appName": "Atelier Darkroom",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

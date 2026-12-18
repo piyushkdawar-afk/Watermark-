@@ -1,0 +1,121 @@
+name: Build Android APK and AAB
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies and build web bundle
+        run: |
+          npm install
+          npm run build
+
+      - name: Configure Capacitor Android project
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Prepare signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+            STORE_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD}"
+          else
+            STORE_PASS="atelier-darkroom-keystore"
+            KEY_ALIAS="atelierdarkroom"
+            KEY_PASS="atelier-darkroom-keystore"
+            keytool -genkeypair -v \
+              -keystore "${KEYSTORE_PATH}" \
+              -alias "${KEY_ALIAS}" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "${STORE_PASS}" \
+              -keypass "${KEY_PASS}" \
+              -dname "CN=Atelier Darkroom, O=Atelier, C=US"
+          fi
+          echo "KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+          echo "STORE_PASS=${STORE_PASS}" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "KEY_PASS=${KEY_PASS}" >> "$GITHUB_ENV"
+
+      - name: Build release APK and AAB
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="${KEYSTORE_PATH}" \
+            -Pandroid.injected.signing.store.password="${STORE_PASS}" \
+            -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
+            -Pandroid.injected.signing.key.password="${KEY_PASS}"
+
+      - name: Package APK and AAB into APKKK folder
+        run: |
+          rm -rf APKKK
+          mkdir -p APKKK
+          APK_PATH="$(find android/app/build/outputs/apk/release -type f -name '*.apk' | head -n 1)"
+          AAB_PATH="$(find android/app/build/outputs/bundle/release -type f -name '*.aab' | head -n 1)"
+          echo "Found APK: ${APK_PATH}"
+          echo "Found AAB: ${AAB_PATH}"
+          test -s "${APK_PATH}"
+          test -s "${AAB_PATH}"
+          cp "${APK_PATH}" APKKK/atelier-darkroom.apk
+          cp "${AAB_PATH}" APKKK/atelier-darkroom.aab
+          ls -lh APKKK/
+
+      - name: Upload APKKK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: APKKK
+          path: APKKK/
+
+      - name: Commit APKKK folder to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f APKKK/atelier-darkroom.apk APKKK/atelier-darkroom.aab
+          if ! git diff --cached --quiet; then
+            git commit -m "Build Android APK and AAB into APKKK [skip ci]"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "No changes to APKKK binaries."
+          fi
