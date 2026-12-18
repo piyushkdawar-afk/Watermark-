@@ -2,6 +2,9 @@ node_modules/
 build/
 dist/
 coverage/
+android/
+.gmp_cache/
+.playwright-cli/
 .DS_Store
 *.log
 .env*

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-android:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -32,18 +32,23 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
       - name: Install dependencies and build web bundle
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
-          npm install --legacy-peer-deps
+          npm install --legacy-peer-deps --no-package-lock --no-audit --no-fund
           npm run build
 
       - name: Configure Capacitor Android project
         run: |
-          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save --no-package-lock --legacy-peer-deps --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           if [ ! -d "android" ]; then
-            npx cap add android
+            npx --no-install cap add android
           fi
-          npx cap sync android
+          npx --no-install cap sync android
 
       - name: Prepare signing keystore
         env:
@@ -70,7 +75,7 @@ jobs:
               -validity 10000 \
               -storepass "${STORE_PASS}" \
               -keypass "${KEY_PASS}" \
-              -dname "CN=Atelier Darkroom, O=Atelier, C=US"
+              -dname "CN=Atelier Darkroom, O=Atelier, C=US" </dev/null
           fi
           echo "KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
           echo "STORE_PASS=${STORE_PASS}" >> "$GITHUB_ENV"
@@ -81,7 +86,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease \
+          ./gradlew --no-daemon assembleRelease bundleRelease \
             -Pandroid.injected.signing.store.file="${KEYSTORE_PATH}" \
             -Pandroid.injected.signing.store.password="${STORE_PASS}" \
             -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
@@ -95,8 +100,10 @@ jobs:
           AAB_PATH="$(find android/app/build/outputs/bundle/release -type f -name '*.aab' | head -n 1)"
           echo "Found APK: ${APK_PATH}"
           echo "Found AAB: ${AAB_PATH}"
-          test -s "${APK_PATH}"
-          test -s "${AAB_PATH}"
+          if [ -z "${APK_PATH}" ] || [ -z "${AAB_PATH}" ]; then
+            find android/app/build/outputs -type f || true
+            exit 1
+          fi
           cp "${APK_PATH}" APKKK/atelier-darkroom.apk
           cp "${AAB_PATH}" APKKK/atelier-darkroom.aab
           ls -lh APKKK/
@@ -108,13 +115,14 @@ jobs:
           path: APKKK/
 
       - name: Commit APKKK folder to repository
+        if: ${{ github.ref_type == 'branch' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f APKKK/atelier-darkroom.apk APKKK/atelier-darkroom.aab
           if ! git diff --cached --quiet; then
             git commit -m "Build Android APK and AAB into APKKK [skip ci]"
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || { git rebase --abort || true; }
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else
             echo "No changes to APKKK binaries."
