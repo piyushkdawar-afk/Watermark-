@@ -12,12 +12,17 @@ import {
   computeCropRect,
 } from './utils/imageProcessing';
 import { ExportOptions, exportCleanImage } from './utils/canvasRender';
+import { extractExifGpsFromJpeg } from './utils/exifGps';
 import {
   DarkroomCanvasStage,
   StageViewMode,
 } from './components/DarkroomCanvasStage';
 import { AdjustmentRail } from './components/AdjustmentRail';
 import { MasterGallerySection } from './components/MasterGallerySection';
+import {
+  ShootLocationMapSection,
+  ShootLocationPin,
+} from './components/ShootLocationMapSection';
 import { RetouchNotesSection } from './components/RetouchNotesSection';
 import { LightboxModal } from './components/LightboxModal';
 import { ExportModal } from './components/ExportModal';
@@ -41,6 +46,13 @@ export default function App() {
   const [downloadingMasterId, setDownloadingMasterId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
+  // Google Maps Platform quota defense state (Case A)
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState<boolean>(false);
+  const [pinnedLocation, setPinnedLocation] = useState<ShootLocationPin | null>(null);
+  const [exifStatusMessage, setExifStatusMessage] = useState<string | null>(
+    'This capture does not contain embedded GPS coordinates—search or click on the map to pin its location.'
+  );
+
   // Optional custom user photo upload
   const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
   const [customPhotoName, setCustomPhotoName] = useState<string | null>(null);
@@ -57,6 +69,15 @@ export default function App() {
     window.setTimeout(() => {
       setStatusNotice((prev) => (prev === message ? null : prev));
     }, 3200);
+  }, []);
+
+  // Listen to global Google Maps quota-exceeded event (Tier 1 & Tier 2)
+  useEffect(() => {
+    const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => {
+      window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    };
   }, []);
 
   // Keyboard shortcut: hold backslash (\) to compare original
@@ -161,7 +182,7 @@ export default function App() {
     [showTransientNotice]
   );
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (customPhotoUrl) {
@@ -173,6 +194,28 @@ export default function App() {
     setAdjustments(DEFAULT_ADJUSTMENTS);
     setViewMode('edited');
     e.target.value = '';
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const gps = extractExifGpsFromJpeg(buffer);
+      if (gps) {
+        setPinnedLocation({
+          lat: gps.lat,
+          lng: gps.lng,
+          label: `${file.name} (EXIF GPS)`,
+          source: 'exif',
+        });
+        setExifStatusMessage(
+          `Loaded GPS coordinates directly from ${file.name} EXIF metadata.`
+        );
+      } else {
+        setExifStatusMessage(
+          `No GPS coordinates found in ${file.name}—search or click on the map to pin it.`
+        );
+      }
+    } catch {
+      setExifStatusMessage('Search or click on the map to pin this photo location.');
+    }
   };
 
   const handleRestoreWaterfall = () => {
@@ -183,16 +226,40 @@ export default function App() {
     setCustomPhotoName(null);
     setAdjustments(DEFAULT_ADJUSTMENTS);
     setViewMode('split');
+    setExifStatusMessage(
+      'This capture does not contain embedded GPS coordinates—search or click on the map to pin its location.'
+    );
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0B0B0C] text-[#F2F1EE]">
+      {/* Required Google Maps Platform Quota Exceeded Banner (Case A) */}
+      {mapsQuotaExceeded && (
+        <div
+          role="alert"
+          className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm"
+        >
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
       {/* Hidden Custom Photo Picker */}
       <input
         ref={fileInputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        onChange={handleFileChange}
+        onChange={(e) => void handleFileChange(e)}
         className="sr-only"
         aria-label="Upload another photo to edit"
       />
@@ -223,18 +290,17 @@ export default function App() {
             Master Grades
           </a>
           <a
+            href="#location"
+            className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
+          >
+            Location
+          </a>
+          <a
             href="#notes"
             className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
           >
             Retouch Log
           </a>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
-          >
-            Open Photo
-          </button>
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
@@ -274,6 +340,7 @@ export default function App() {
             isCustomPhoto={Boolean(customPhotoUrl)}
             customPhotoName={customPhotoName}
             onRestoreWaterfall={handleRestoreWaterfall}
+            onOpenPhotoClick={() => fileInputRef.current?.click()}
           />
 
           <AdjustmentRail
@@ -308,14 +375,41 @@ export default function App() {
           downloadingId={downloadingMasterId}
         />
 
+        {/* Google Maps Platform Location & Scouting Map */}
+        <ShootLocationMapSection
+          pinnedLocation={pinnedLocation}
+          onPinLocation={setPinnedLocation}
+          onClearPin={() => setPinnedLocation(null)}
+          exifStatusMessage={exifStatusMessage}
+        />
+
         {/* Editorial Retouching Notes & EXIF Capture Sheet */}
-        <RetouchNotesSection />
+        <RetouchNotesSection pinnedLocation={pinnedLocation} />
       </main>
 
-      {/* Clean Minimal Footer */}
+      {/* Clean Minimal Footer with Required Google Maps End-User Terms Link */}
       <footer className="border-t border-white/[0.08] py-8 px-6">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#7A7873]">
-          <p>Atelier Darkroom · Watermark-free non-destructive photo mastering</p>
+          <p>
+            Atelier Darkroom · Watermark-free photo mastering · Map features subject to{' '}
+            <a
+              href="https://maps.google.com/help/terms_maps/?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[#D8D6D0]"
+            >
+              Google Maps Terms
+            </a>{' '}
+            &amp;{' '}
+            <a
+              href="https://policies.google.com/privacy?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[#D8D6D0]"
+            >
+              Privacy Policy
+            </a>
+          </p>
           <div className="flex items-center gap-6">
             <a href="#studio" className="hover:text-[#D8D6D0] transition-colors">
               Back to Studio

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Columns2, Eye, Maximize2, MoveHorizontal, SplitSquareHorizontal } from 'lucide-react';
+import { Columns2, Eye, ImagePlus, Maximize2, MoveHorizontal, SplitSquareHorizontal } from 'lucide-react';
 import { PhotoMaster } from '../data/photoMasters';
 import {
   DEFAULT_ADJUSTMENTS,
@@ -28,6 +28,7 @@ interface DarkroomCanvasStageProps {
   isCustomPhoto: boolean;
   customPhotoName: string | null;
   onRestoreWaterfall: () => void;
+  onOpenPhotoClick: () => void;
 }
 
 export function DarkroomCanvasStage({
@@ -48,6 +49,7 @@ export function DarkroomCanvasStage({
   isCustomPhoto,
   customPhotoName,
   onRestoreWaterfall,
+  onOpenPhotoClick,
 }: DarkroomCanvasStageProps) {
   const editedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const originalCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -220,6 +222,15 @@ export function DarkroomCanvasStage({
           >
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Hold Original</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPhotoClick}
+            className="px-3 py-1.5 text-xs font-medium rounded-md border border-white/[0.1] text-[#C8C5BE] hover:bg-white/[0.05] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Open Photo</span>
           </button>
 
           <button

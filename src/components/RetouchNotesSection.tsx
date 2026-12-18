@@ -1,6 +1,25 @@
 import { RETOUCH_NOTES, SOURCE_CAPTURE_SPECS } from '../data/photoMasters';
+import { formatCoordinates } from '../utils/exifGps';
+import { ShootLocationPin } from './ShootLocationMapSection';
 
-export function RetouchNotesSection() {
+interface RetouchNotesSectionProps {
+  pinnedLocation: ShootLocationPin | null;
+}
+
+export function RetouchNotesSection({ pinnedLocation }: RetouchNotesSectionProps) {
+  const specs = pinnedLocation
+    ? [
+        ...SOURCE_CAPTURE_SPECS,
+        {
+          label: 'Pinned Shoot Location',
+          value: `${pinnedLocation.label} (${formatCoordinates(
+            pinnedLocation.lat,
+            pinnedLocation.lng
+          )})`,
+        },
+      ]
+    : SOURCE_CAPTURE_SPECS;
+
   return (
     <section
       id="notes"
@@ -39,9 +58,9 @@ export function RetouchNotesSection() {
         <div className="lg:col-span-5 lg:pt-14">
           <h3 className="text-sm font-semibold text-[#F2F1EE] mb-4">Source Capture Sheet</h3>
           <dl className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-            {SOURCE_CAPTURE_SPECS.map((row) => (
+            {specs.map((row) => (
               <div key={row.label} className="py-3.5 flex items-baseline justify-between gap-4">
-                <dt className="text-xs text-[#8E8C87]">{row.label}</dt>
+                <dt className="text-xs text-[#8E8C87] shrink-0">{row.label}</dt>
                 <dd className="font-mono text-xs text-[#E5E3DD] tabular-nums text-right">
                   {row.value}
                 </dd>
@@ -58,3 +77,4 @@ export function RetouchNotesSection() {
     </section>
   );
 }
+
