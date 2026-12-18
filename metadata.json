@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Darkroom",
+  "description": "Professional photo retouching showcase and non-destructive darkroom studio with watermark-free high-resolution export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,373 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
+import {
+  ORIGINAL_PHOTO_SRC,
+  PHOTO_MASTERS,
+  PhotoMaster,
+} from './data/photoMasters';
+import {
+  DEFAULT_ADJUSTMENTS,
+  DarkroomAdjustments,
+  HistogramData,
+  computeCropRect,
+} from './utils/imageProcessing';
+import { ExportOptions, exportCleanImage } from './utils/canvasRender';
+import {
+  DarkroomCanvasStage,
+  StageViewMode,
+} from './components/DarkroomCanvasStage';
+import { AdjustmentRail } from './components/AdjustmentRail';
+import { MasterGallerySection } from './components/MasterGallerySection';
+import { RetouchNotesSection } from './components/RetouchNotesSection';
+import { LightboxModal } from './components/LightboxModal';
+import { ExportModal } from './components/ExportModal';
+
+export default function App() {
+  const [activeMasterId, setActiveMasterId] = useState<string>(PHOTO_MASTERS[0].id);
+  const [adjustments, setAdjustments] = useState<DarkroomAdjustments>(DEFAULT_ADJUSTMENTS);
+  const [viewMode, setViewMode] = useState<StageViewMode>('split');
+  const [splitPercent, setSplitPercent] = useState<number>(48);
+  const [isHoldingOriginal, setIsHoldingOriginal] = useState<boolean>(false);
+
+  const [histogram, setHistogram] = useState<HistogramData | null>(null);
+  const [sourceDimensions, setSourceDimensions] = useState<{ width: number; height: number }>({
+    width: 2268,
+    height: 4032,
+  });
+
+  const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
+  const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [downloadingMasterId, setDownloadingMasterId] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  // Optional custom user photo upload
+  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
+  const [customPhotoName, setCustomPhotoName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeMaster: PhotoMaster =
+    PHOTO_MASTERS.find((m) => m.id === activeMasterId) ?? PHOTO_MASTERS[0];
+
+  const editedSrc = customPhotoUrl ?? activeMaster.src;
+  const originalSrc = customPhotoUrl ?? ORIGINAL_PHOTO_SRC;
+
+  const showTransientNotice = useCallback((message: string) => {
+    setStatusNotice(message);
+    window.setTimeout(() => {
+      setStatusNotice((prev) => (prev === message ? null : prev));
+    }, 3200);
+  }, []);
+
+  // Keyboard shortcut: hold backslash (\) to compare original
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '\\' &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
+      ) {
+        setIsHoldingOriginal(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === '\\') {
+        setIsHoldingOriginal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (customPhotoUrl) {
+        URL.revokeObjectURL(customPhotoUrl);
+      }
+    };
+  }, [customPhotoUrl]);
+
+  const handleChangeAdjustment = useCallback(
+    <K extends keyof DarkroomAdjustments>(key: K, value: DarkroomAdjustments[K]) => {
+      setAdjustments((prev) => ({ ...prev, [key]: value }));
+    },
+    []
+  );
+
+  const handleResetAll = useCallback(() => {
+    setAdjustments(DEFAULT_ADJUSTMENTS);
+  }, []);
+
+  const handleFrameRendered = useCallback(
+    (info: { width: number; height: number; histogram: HistogramData }) => {
+      setSourceDimensions({ width: info.width, height: info.height });
+      setHistogram(info.histogram);
+    },
+    []
+  );
+
+  const croppedDims = computeCropRect(
+    sourceDimensions.width,
+    sourceDimensions.height,
+    adjustments.cropRatio
+  );
+  const resolutionText = `${croppedDims.sw} × ${croppedDims.sh}`;
+
+  const defaultExportFilename = customPhotoName
+    ? `${customPhotoName.replace(/\.[^.]+$/, '')}-edited`
+    : `waterfall-${activeMaster.id}`;
+
+  const handleExportWithOptions = useCallback(
+    async (options: ExportOptions) => {
+      setIsExporting(true);
+      try {
+        await exportCleanImage(editedSrc, adjustments, options);
+        showTransientNotice('Saved watermark-free photo to downloads.');
+      } finally {
+        setIsExporting(false);
+      }
+    },
+    [editedSrc, adjustments, showTransientNotice]
+  );
+
+  const handleQuickDownload = useCallback(async () => {
+    await handleExportWithOptions({
+      format: 'image/jpeg',
+      quality: 0.95,
+      filename: defaultExportFilename,
+      scaleId: '2x',
+    });
+  }, [handleExportWithOptions, defaultExportFilename]);
+
+  const handleDirectMasterDownload = useCallback(
+    async (master: PhotoMaster) => {
+      setDownloadingMasterId(master.id);
+      try {
+        await exportCleanImage(master.src, DEFAULT_ADJUSTMENTS, {
+          format: 'image/jpeg',
+          quality: 0.96,
+          filename: `waterfall-${master.id}`,
+          scaleId: '2x',
+        });
+        showTransientNotice(`Downloaded ${master.name} without watermark.`);
+      } finally {
+        setDownloadingMasterId(null);
+      }
+    },
+    [showTransientNotice]
+  );
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (customPhotoUrl) {
+      URL.revokeObjectURL(customPhotoUrl);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setCustomPhotoUrl(nextUrl);
+    setCustomPhotoName(file.name);
+    setAdjustments(DEFAULT_ADJUSTMENTS);
+    setViewMode('edited');
+    e.target.value = '';
+  };
+
+  const handleRestoreWaterfall = () => {
+    if (customPhotoUrl) {
+      URL.revokeObjectURL(customPhotoUrl);
+    }
+    setCustomPhotoUrl(null);
+    setCustomPhotoName(null);
+    setAdjustments(DEFAULT_ADJUSTMENTS);
+    setViewMode('split');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#0B0B0C] text-[#F2F1EE]">
+      {/* Hidden Custom Photo Picker */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleFileChange}
+        className="sr-only"
+        aria-label="Upload another photo to edit"
+      />
+
+      {/* Strict 3-Zone Top Navigation Bar */}
+      <header className="sticky top-0 z-30 h-16 px-6 bg-[#0B0B0C]/95 backdrop-blur-sm border-b border-white/[0.08] flex items-center justify-between gap-8">
+        <a
+          href="#studio"
+          className="font-display text-2xl font-medium tracking-tight text-[#F2F1EE] whitespace-nowrap shrink-0"
+        >
+          Atelier Darkroom
+        </a>
+
+        <nav
+          aria-label="Primary navigation"
+          className="hidden md:flex items-center gap-7 text-sm font-medium text-[#A3A19C]"
+        >
+          <a
+            href="#studio"
+            className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
+          >
+            Studio
+          </a>
+          <a
+            href="#masters"
+            className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
+          >
+            Master Grades
+          </a>
+          <a
+            href="#notes"
+            className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
+          >
+            Retouch Log
+          </a>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="hover:text-[#F2F1EE] transition-colors whitespace-nowrap shrink-0"
+          >
+            Open Photo
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsExportOpen(true)}
+            className="px-4 py-2 rounded-lg bg-[#E5A93C] hover:bg-[#EEB955] text-[#0B0B0C] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            Export Clean
+          </button>
+        </div>
+      </header>
+
+      {/* Main Darkroom Workspace */}
+      <main id="studio" className="flex-1">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] min-h-[calc(100vh-64px)]">
+          <DarkroomCanvasStage
+            editedSrc={editedSrc}
+            originalSrc={originalSrc}
+            activeMaster={activeMaster}
+            masters={PHOTO_MASTERS}
+            onSelectMaster={(id) => {
+              setActiveMasterId(id);
+              if (id === 'original-raw' && viewMode === 'split') {
+                setViewMode('edited');
+              }
+            }}
+            adjustments={adjustments}
+            viewMode={viewMode}
+            onChangeViewMode={setViewMode}
+            splitPercent={splitPercent}
+            onChangeSplitPercent={setSplitPercent}
+            isHoldingOriginal={isHoldingOriginal}
+            onHoldOriginalChange={setIsHoldingOriginal}
+            onOpenLightbox={() => setIsLightboxOpen(true)}
+            onFrameRendered={handleFrameRendered}
+            isCustomPhoto={Boolean(customPhotoUrl)}
+            customPhotoName={customPhotoName}
+            onRestoreWaterfall={handleRestoreWaterfall}
+          />
+
+          <AdjustmentRail
+            adjustments={adjustments}
+            onChangeAdjustment={handleChangeAdjustment}
+            onResetAll={handleResetAll}
+            onQuickDownload={handleQuickDownload}
+            onOpenExportModal={() => setIsExportOpen(true)}
+            histogram={histogram}
+            resolutionText={resolutionText}
+            activeMasterName={
+              customPhotoName ? customPhotoName : activeMaster.name
+            }
+            isExporting={isExporting}
+          />
+        </div>
+
+        {/* Curated Master Grades Showcase */}
+        <MasterGallerySection
+          masters={PHOTO_MASTERS}
+          activeMasterId={activeMasterId}
+          onSelectMaster={(id) => {
+            if (customPhotoUrl) {
+              URL.revokeObjectURL(customPhotoUrl);
+              setCustomPhotoUrl(null);
+              setCustomPhotoName(null);
+            }
+            setActiveMasterId(id);
+            setAdjustments(DEFAULT_ADJUSTMENTS);
+          }}
+          onDirectDownload={handleDirectMasterDownload}
+          downloadingId={downloadingMasterId}
+        />
+
+        {/* Editorial Retouching Notes & EXIF Capture Sheet */}
+        <RetouchNotesSection />
+      </main>
+
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-white/[0.08] py-8 px-6">
+        <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#7A7873]">
+          <p>Atelier Darkroom · Watermark-free non-destructive photo mastering</p>
+          <div className="flex items-center gap-6">
+            <a href="#studio" className="hover:text-[#D8D6D0] transition-colors">
+              Back to Studio
+            </a>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="hover:text-[#D8D6D0] transition-colors"
+            >
+              Open Another Photo
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Quiet Download Confirmation Toast */}
+      {statusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-lg bg-[#1A1A1E] border border-white/[0.12] text-xs font-medium text-[#F2F1EE] shadow-xl flex items-center gap-2"
+        >
+          <Check className="w-4 h-4 text-[#7DD3A0] shrink-0" aria-hidden="true" />
+          <span>{statusNotice}</span>
+        </div>
+      )}
+
+      {/* Fullscreen Lightbox Modal */}
+      <LightboxModal
+        isOpen={isLightboxOpen}
+        onClose={() => setIsLightboxOpen(false)}
+        editedSrc={editedSrc}
+        originalSrc={originalSrc}
+        adjustments={adjustments}
+        activeMaster={activeMaster}
+        masters={PHOTO_MASTERS}
+        onSelectMaster={(id) => setActiveMasterId(id)}
+        onDownload={handleQuickDownload}
+        isCustomPhoto={Boolean(customPhotoUrl)}
+        customPhotoName={customPhotoName}
+      />
+
+      {/* Watermark-Free Export Dialog */}
+      <ExportModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        defaultFilename={defaultExportFilename}
+        croppedWidth={croppedDims.sw}
+        croppedHeight={croppedDims.sh}
+        onConfirmExport={handleExportWithOptions}
+        isExporting={isExporting}
+      />
+    </div>
+  );
+}
