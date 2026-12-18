@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check } from 'lucide-react';
+import { AlertCircle, Aperture, Check, Download, ImagePlus } from 'lucide-react';
 import {
   ORIGINAL_PHOTO_SRC,
   PHOTO_MASTERS,
@@ -281,17 +281,19 @@ export default function App() {
       />
 
       {/* Strict 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-30 h-16 px-6 bg-[#0B0B0C]/95 backdrop-blur-sm border-b border-white/[0.08] flex items-center justify-between gap-8">
-        <a
-          href="#studio"
-          className="font-display text-2xl font-medium tracking-tight text-[#F2F1EE] whitespace-nowrap shrink-0"
-        >
-          Atelier Darkroom
+      <header className="sticky top-0 z-30 min-h-16 px-3 sm:px-6 bg-[#100e0d]/95 backdrop-blur-sm border-b border-[#E5A93C]/20 flex items-center justify-between gap-3">
+        <a href="#studio" className="flex min-w-0 items-center gap-2.5 text-[#F5EFE6]">
+          <span className="hidden sm:grid size-9 shrink-0 place-items-center rounded-xl border border-[#E5A93C]/30 bg-[#E5A93C]/10 text-[#F0BE65]">
+            <Aperture className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-display text-xl font-semibold sm:text-2xl">Atelier Darkroom</span>
+          </span>
         </a>
 
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-[#A3A19C]"
+          className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#A3A19C]"
         >
           <a
             href="#studio"
@@ -319,20 +321,33 @@ export default function App() {
           </a>
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsExportOpen(true)}
-            className="px-4 py-2 rounded-lg bg-[#E5A93C] hover:bg-[#EEB955] text-[#0B0B0C] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            Export Clean
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Open Photo"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#F5EFE6] hover:bg-white/10">
+            <ImagePlus className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Open Photo</span>
+          </button>
+          <button type="button" onClick={() => setIsExportOpen(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#EFC16F] px-3 text-xs font-bold text-[#211609] shadow-[0_3px_16px_#e5a93c30] hover:bg-[#F8D492] sm:px-4">
+            <Download className="size-4" aria-hidden="true" />
+            Export
           </button>
         </div>
       </header>
 
-      {/* Main Darkroom Workspace */}
       <main id="studio" className="flex-1">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] min-h-[calc(100vh-64px)]">
+        <div className="studio-shell mx-auto max-w-[1480px] p-2 sm:p-5 lg:p-7">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-2 pt-2 sm:mb-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#F0BE65]">Photo studio</p>
+              <h1 className="font-display text-[clamp(1.85rem,4vw,3rem)] font-semibold leading-none text-[#F6EFE6]">The Darkroom</h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-white/10 bg-black/30 px-3 py-2 font-mono text-[10px] text-[#DDD2C4]">{resolutionText}</span>
+              <a href="#adjustments" className="rounded-full border border-[#E5A93C]/25 px-3 py-2 text-[10px] font-semibold text-[#F0BE65] lg:hidden">Adjust photo ↓</a>
+            </div>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 overflow-hidden rounded-2xl border border-white/10 shadow-2xl lg:grid-cols-[minmax(0,1fr)_340px]">
           <DarkroomCanvasStage
             editedSrc={editedSrc}
             originalSrc={originalSrc}
@@ -372,6 +387,7 @@ export default function App() {
             }
             isExporting={isExporting}
           />
+          </div>
         </div>
 
         {/* Curated Master Grades Showcase */}

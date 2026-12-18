@@ -175,7 +175,7 @@ export function DarkroomCanvasStage({
         <div
           role="group"
           aria-label="Comparison view mode"
-          className="inline-flex items-center p-0.5 rounded-lg bg-[#18181B] border border-white/[0.07]"
+          className="flex max-w-full items-center overflow-x-auto rounded-xl border border-white/10 bg-[#181617] p-0.5"
         >
           {(
             [
@@ -193,9 +193,9 @@ export function DarkroomCanvasStage({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChangeViewMode(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                className={`min-h-10 px-2.5 sm:px-3 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#28282D] text-[#F2F1EE]'
+                    ? 'bg-[#E5A93C]/15 text-[#FFD58A]'
                     : 'text-[#9B9892] hover:text-[#F2F1EE]'
                 }`}
               >
@@ -212,9 +212,10 @@ export function DarkroomCanvasStage({
             onPointerDown={() => onHoldOriginalChange(true)}
             onPointerUp={() => onHoldOriginalChange(false)}
             onPointerLeave={() => onHoldOriginalChange(false)}
+            onPointerCancel={() => onHoldOriginalChange(false)}
             onBlur={() => onHoldOriginalChange(false)}
             aria-pressed={isHoldingOriginal}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-10 px-2.5 sm:px-3 text-xs font-medium rounded-lg border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               isHoldingOriginal
                 ? 'border-[#E5A93C] bg-[#E5A93C]/15 text-[#E5A93C]'
                 : 'border-white/[0.1] text-[#C8C5BE] hover:bg-white/[0.05]'
@@ -227,7 +228,7 @@ export function DarkroomCanvasStage({
           <button
             type="button"
             onClick={onOpenPhotoClick}
-            className="px-3 py-1.5 text-xs font-medium rounded-md border border-white/[0.1] text-[#C8C5BE] hover:bg-white/[0.05] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-10 px-2.5 sm:px-3 text-xs font-medium rounded-lg border border-white/[0.1] text-[#C8C5BE] hover:bg-white/[0.05] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Open Photo</span>
@@ -237,7 +238,7 @@ export function DarkroomCanvasStage({
             type="button"
             onClick={onOpenLightbox}
             aria-label="Inspect photo in fullscreen lightbox"
-            className="px-3 py-1.5 text-xs font-medium rounded-md border border-white/[0.1] text-[#C8C5BE] hover:bg-white/[0.05] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-10 px-2.5 sm:px-3 text-xs font-medium rounded-lg border border-white/[0.1] text-[#C8C5BE] hover:bg-white/[0.05] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Lightbox</span>
@@ -246,7 +247,7 @@ export function DarkroomCanvasStage({
       </div>
 
       {/* Main Canvas Stage */}
-      <div className="flex-1 flex items-center justify-center p-4 sm:p-6 min-h-[420px] lg:min-h-[560px] relative select-none overflow-hidden">
+      <div className="flex-1 flex items-center justify-center p-4 sm:p-6 min-h-[340px] sm:min-h-[420px] lg:min-h-[560px] relative select-none overflow-hidden bg-[radial-gradient(ellipse_at_center,#27201a_0%,#0b0b0c_68%)]">
         {loadError ? (
           <div className="max-w-sm text-center space-y-2 p-6 rounded-xl bg-[#141416] border border-white/[0.08]">
             <p className="text-sm font-medium text-[#F2F1EE]">Could not render image frame</p>
@@ -398,7 +399,7 @@ export function DarkroomCanvasStage({
             <button
               type="button"
               onClick={onRestoreWaterfall}
-              className="px-3 py-1.5 text-xs font-medium rounded-md border border-white/[0.12] text-[#F2F1EE] hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-10 px-2.5 sm:px-3 text-xs font-medium rounded-lg border border-white/[0.12] text-[#F2F1EE] hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               Return to Waterfall Masters
             </button>

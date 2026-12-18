@@ -90,3 +90,18 @@ input[type="range"].darkroom-slider::-moz-range-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+.studio-shell {
+  background: radial-gradient(ellipse at 10% 0%, rgba(218, 153, 66, 0.13), transparent 42rem);
+}
+
+.studio-shell :is(button, a):focus-visible,
+header :is(button, a):focus-visible {
+  outline: 2px solid #efc16f;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  input[type="range"].darkroom-slider { height: 32px; }
+}

@@ -85,12 +85,13 @@ export function AdjustmentRail({
       : DETAIL_SLIDERS;
 
   const aspectLabel =
-    adjustments.cropRatio === 'original' ? '9:16 Native' : `${adjustments.cropRatio} Crop`;
+    adjustments.cropRatio === 'original' ? 'Original aspect' : `${adjustments.cropRatio} Crop`;
 
   return (
     <aside
+      id="adjustments"
       aria-label="Darkroom adjustment controls"
-      className="bg-[#121214] border-t lg:border-t-0 lg:border-l border-white/[0.08] flex flex-col justify-between"
+      className="flex min-w-0 scroll-mt-20 flex-col justify-between border-t border-white/10 bg-[#151313] lg:border-l lg:border-t-0"
     >
       <div>
         <HistogramView
@@ -120,7 +121,7 @@ export function AdjustmentRail({
         <div
           role="tablist"
           aria-label="Adjustment categories"
-          className="grid grid-cols-3 px-5 pt-4 gap-1 border-b border-white/[0.08]"
+          className="mx-4 mt-4 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1"
         >
           {(
             [
@@ -137,10 +138,10 @@ export function AdjustmentRail({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`pb-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+                className={`min-h-11 rounded-lg px-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                   isSelected
-                    ? 'border-[#E5A93C] text-[#F2F1EE]'
-                    : 'border-transparent text-[#8E8C87] hover:text-[#D8D6D0]'
+                    ? 'bg-[#E5A93C]/15 text-[#FFD58A]'
+                    : 'text-[#ACA29B] hover:bg-white/5 hover:text-[#F2F1EE]'
                 }`}
               >
                 {tab.label}
